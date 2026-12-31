@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile storing selected role and workspace reference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "preferredRole": { "type": "string", "enum": ["CUSTOMER", "KITCHEN", "HOST"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "preferredRole", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Pure vegetarian North or South Indian dish on the Geeta Restaurant menu.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["SPECIALS", "SOUTH_INDIAN", "NORTH_INDIAN", "BREADS_RICE", "STARTERS", "BEVERAGES_SWEETS"] },
+        "description": { "type": "string" },
+        "priceInr": { "type": "integer" },
+        "prepMinutes": { "type": "integer" },
+        "spiceLevel": { "type": "string", "enum": ["MILD", "MEDIUM", "SPICY"] },
+        "jainAvailable": { "type": "boolean" },
+        "available": { "type": "boolean" },
+        "photoKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "description", "priceInr", "prepMinutes", "spiceLevel", "jainAvailable", "available", "photoKey", "createdAt", "updatedAt"]
+    },
+    "DiningTable": {
+      "title": "DiningTable",
+      "description": "Restaurant table state tracked across Customer, Kitchen, and Host views.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "tableNumber": { "type": "integer" },
+        "seats": { "type": "integer" },
+        "status": { "type": "string", "enum": ["AVAILABLE", "ACTIVE", "BILL_REQUESTED", "PAID"] },
+        "guestName": { "type": "string" },
+        "guestPhone": { "type": "string" },
+        "currentBillId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tableNumber", "seats", "status", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Live food order placed from a table and synced to Kitchen and Host screens.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "tableNumber": { "type": "integer" },
+        "guestName": { "type": "string" },
+        "guestPhone": { "type": "string" },
+        "items": { "type": "array" },
+        "status": { "type": "string", "enum": ["RECEIVED", "ACCEPTED", "COOKING", "READY", "SERVED"] },
+        "totalInr": { "type": "integer" },
+        "billed": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tableNumber", "guestName", "items", "status", "totalInr", "billed", "createdAt", "updatedAt"]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Finalized or pending table bill supporting Cash and Online UPI QR payment.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "tableNumber": { "type": "integer" },
+        "orderIds": { "type": "array" },
+        "subtotalInr": { "type": "integer" },
+        "taxInr": { "type": "integer" },
+        "tipInr": { "type": "integer" },
+        "grandTotalInr": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["PENDING", "CASH", "ONLINE_UPI"] },
+        "paymentStatus": { "type": "string", "enum": ["OPEN", "AWAITING_HOST", "PAID"] },
+        "upiUri": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tableNumber", "orderIds", "subtotalInr", "taxInr", "tipInr", "grandTotalInr", "paymentMethod", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Restaurant daily/monthly/yearly expenditure record managed by Host.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["INGREDIENTS", "UTILITIES", "RENT", "SALARY", "MAINTENANCE", "OTHER"] },
+        "amountInr": { "type": "integer" },
+        "expenseDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "amountInr", "expenseDate", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Staff member record with role, shift timing, monthly salary, and paid status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["KITCHEN", "HOST", "SERVICE", "HELPER"] },
+        "shift": { "type": "string", "enum": ["MORNING", "EVENING", "FULL_DAY"] },
+        "shiftTiming": { "type": "string" },
+        "monthlySalaryInr": { "type": "integer" },
+        "phone": { "type": "string" },
+        "salaryPaid": { "type": "boolean" },
+        "lastPaidMonth": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "role", "shift", "shiftTiming", "monthlySalaryInr", "salaryPaid", "createdAt", "updatedAt"]
+    },
+    "EmployeeLeave": {
+      "title": "EmployeeLeave",
+      "description": "Recorded leave day and salary deduction for a restaurant employee.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "leaveDate": { "type": "string" },
+        "reason": { "type": "string" },
+        "deductionInr": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "employeeId", "employeeName", "leaveDate", "reason", "deductionInr", "createdAt", "updatedAt"]
+    },
+    "HelpRequest": {
+      "title": "HelpRequest",
+      "description": "Customer table help desk alert sent live to the Host station.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "tableNumber": { "type": "integer" },
+        "guestName": { "type": "string" },
+        "topic": { "type": "string", "enum": ["WAITER", "WATER", "CUTLERY", "BILL_HELP", "CLEANING", "OTHER"] },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACKNOWLEDGED", "RESOLVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "tableNumber", "guestName", "topic", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "UserProfile" } },
+    "/restaurants/{ownerId}/menuItems/{itemId}": { "schema": { "$ref": "MenuItem" } },
+    "/restaurants/{ownerId}/tables/{tableId}": { "schema": { "$ref": "DiningTable" } },
+    "/restaurants/{ownerId}/orders/{orderId}": { "schema": { "$ref": "Order" } },
+    "/restaurants/{ownerId}/bills/{billId}": { "schema": { "$ref": "Bill" } },
+    "/restaurants/{ownerId}/expenses/{expenseId}": { "schema": { "$ref": "Expense" } },
+    "/restaurants/{ownerId}/employees/{employeeId}": { "schema": { "$ref": "Employee" } },
+    "/restaurants/{ownerId}/employeeLeaves/{leaveId}": { "schema": { "$ref": "EmployeeLeave" } },
+    "/restaurants/{ownerId}/helpRequests/{requestId}": { "schema": { "$ref": "HelpRequest" } }
+  }
+}

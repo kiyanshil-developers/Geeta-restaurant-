@@ -1,0 +1,339 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidDateString(ds) {
+      return ds is string && ds.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // --- Domain Validation Helpers ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.preferredRole in ['CUSTOMER', 'KITCHEN', 'HOST'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMenuItem(data, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.category in ['SPECIALS', 'SOUTH_INDIAN', 'NORTH_INDIAN', 'BREADS_RICE', 'STARTERS', 'BEVERAGES_SWEETS'] &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 240 &&
+        data.priceInr is int && data.priceInr >= 1 && data.priceInr <= 10000 &&
+        data.prepMinutes is int && data.prepMinutes >= 1 && data.prepMinutes <= 180 &&
+        data.spiceLevel in ['MILD', 'MEDIUM', 'SPICY'] &&
+        data.jainAvailable is bool &&
+        data.available is bool &&
+        data.photoKey is string && data.photoKey.size() >= 1 && data.photoKey.size() <= 64 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDiningTable(data, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId &&
+        data.tableNumber is int && data.tableNumber >= 1 && data.tableNumber <= 12 &&
+        data.seats is int && data.seats >= 1 && data.seats <= 20 &&
+        data.status in ['AVAILABLE', 'ACTIVE', 'BILL_REQUESTED', 'PAID'] &&
+        (!('guestName' in data) || (data.guestName is string && data.guestName.size() <= 80)) &&
+        (!('guestPhone' in data) || (data.guestPhone is string && data.guestPhone.size() <= 20)) &&
+        (!('currentBillId' in data) || (data.currentBillId is string && data.currentBillId.size() <= 128)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrder(data, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId &&
+        data.tableNumber is int && data.tableNumber >= 1 && data.tableNumber <= 12 &&
+        data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 80 &&
+        (!('guestPhone' in data) || (data.guestPhone is string && data.guestPhone.size() <= 20)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 30 &&
+        data.items[0] is map &&
+        data.status in ['RECEIVED', 'ACCEPTED', 'COOKING', 'READY', 'SERVED'] &&
+        data.totalInr is int && data.totalInr >= 1 && data.totalInr <= 500000 &&
+        data.billed is bool &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBill(data, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId &&
+        data.tableNumber is int && data.tableNumber >= 1 && data.tableNumber <= 12 &&
+        data.orderIds is list && data.orderIds.size() >= 1 && data.orderIds.size() <= 50 &&
+        data.orderIds[0] is string &&
+        data.subtotalInr is int && data.subtotalInr >= 0 && data.subtotalInr <= 1000000 &&
+        data.taxInr is int && data.taxInr >= 0 && data.taxInr <= 200000 &&
+        data.tipInr is int && data.tipInr >= 0 && data.tipInr <= 50000 &&
+        data.grandTotalInr is int && data.grandTotalInr >= 0 && data.grandTotalInr <= 1250000 &&
+        data.paymentMethod in ['PENDING', 'CASH', 'ONLINE_UPI'] &&
+        data.paymentStatus in ['OPEN', 'AWAITING_HOST', 'PAID'] &&
+        (!('upiUri' in data) || (data.upiUri is string && data.upiUri.size() <= 500)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExpense(data, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.category in ['INGREDIENTS', 'UTILITIES', 'RENT', 'SALARY', 'MAINTENANCE', 'OTHER'] &&
+        data.amountInr is int && data.amountInr >= 1 && data.amountInr <= 10000000 &&
+        isValidDateString(data.expenseDate) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmployee(data, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.role in ['KITCHEN', 'HOST', 'SERVICE', 'HELPER'] &&
+        data.shift in ['MORNING', 'EVENING', 'FULL_DAY'] &&
+        data.shiftTiming is string && data.shiftTiming.size() >= 1 && data.shiftTiming.size() <= 40 &&
+        data.monthlySalaryInr is int && data.monthlySalaryInr >= 0 && data.monthlySalaryInr <= 1000000 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 20)) &&
+        data.salaryPaid is bool &&
+        (!('lastPaidMonth' in data) || (data.lastPaidMonth is string && data.lastPaidMonth.size() <= 16)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEmployeeLeave(data, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId &&
+        data.employeeId is string && data.employeeId.size() >= 1 && data.employeeId.size() <= 128 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 80 &&
+        isValidDateString(data.leaveDate) &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 160 &&
+        data.deductionInr is int && data.deductionInr >= 0 && data.deductionInr <= 100000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHelpRequest(data, ownerId) {
+      return data.ownerId is string && data.ownerId == ownerId &&
+        data.tableNumber is int && data.tableNumber >= 1 && data.tableNumber <= 12 &&
+        data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 80 &&
+        data.topic in ['WAITER', 'WATER', 'CUTLERY', 'BILL_HELP', 'CLEANING', 'OTHER'] &&
+        (!('message' in data) || (data.message is string && data.message.size() <= 240)) &&
+        data.status in ['PENDING', 'ACKNOWLEDGED', 'RESOLVED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isAllowedOrderTransition(fromStatus, toStatus) {
+      return (fromStatus == 'RECEIVED' && toStatus in ['ACCEPTED', 'COOKING', 'READY', 'SERVED']) ||
+        (fromStatus == 'ACCEPTED' && toStatus in ['COOKING', 'READY', 'SERVED']) ||
+        (fromStatus == 'COOKING' && toStatus in ['READY', 'SERVED']) ||
+        (fromStatus == 'READY' && toStatus in ['SERVED']) ||
+        (fromStatus == toStatus);
+    }
+
+    // --- User Profile (Owner Isolated) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['userId', 'displayName', 'preferredRole', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'preferredRole', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredRole', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    function isSharedGeetha(ownerId) {
+      return isSignedIn() && (ownerId == 'geetha_vesu' || ownerId == 'geetha_bhatar' || ownerId == 'geetha_main');
+    }
+
+    function canAccessRestaurant(ownerId) {
+      return isOwner(ownerId) || isSharedGeetha(ownerId);
+    }
+
+    // --- Restaurant Workspace Subcollections (Shared for 'geetha_main', Owner Isolated Otherwise) ---
+    match /restaurants/{ownerId}/menuItems/{itemId} {
+      allow get: if canAccessRestaurant(ownerId) && isValidId(itemId);
+      allow list: if canAccessRestaurant(ownerId);
+      allow create: if canAccessRestaurant(ownerId) &&
+        isValidId(itemId) &&
+        incoming().keys().hasAll(['ownerId', 'name', 'category', 'description', 'priceInr', 'prepMinutes', 'spiceLevel', 'jainAvailable', 'available', 'photoKey', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'category', 'description', 'priceInr', 'prepMinutes', 'spiceLevel', 'jainAvailable', 'available', 'photoKey', 'createdAt', 'updatedAt']) &&
+        isValidMenuItem(incoming(), request.auth.uid);
+      allow update: if canAccessRestaurant(ownerId) &&
+        isValidId(itemId) &&
+        isValidMenuItem(incoming(), existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'description', 'priceInr', 'prepMinutes', 'spiceLevel', 'jainAvailable', 'available', 'photoKey', 'updatedAt']);
+      allow delete: if (isOwner(ownerId) || (isSharedGeetha(ownerId) && isOwner(existing().ownerId))) && isValidId(itemId);
+    }
+
+    match /restaurants/{ownerId}/tables/{tableId} {
+      allow get: if canAccessRestaurant(ownerId) && isValidId(tableId);
+      allow list: if canAccessRestaurant(ownerId);
+      allow create: if canAccessRestaurant(ownerId) &&
+        isValidId(tableId) &&
+        incoming().keys().hasAll(['ownerId', 'tableNumber', 'seats', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'tableNumber', 'seats', 'status', 'guestName', 'guestPhone', 'currentBillId', 'createdAt', 'updatedAt']) &&
+        isValidDiningTable(incoming(), request.auth.uid);
+      allow update: if canAccessRestaurant(ownerId) &&
+        isValidId(tableId) &&
+        isValidDiningTable(incoming(), existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().tableNumber == existing().tableNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['seats', 'status', 'guestName', 'guestPhone', 'currentBillId', 'updatedAt']);
+      allow delete: if isOwner(ownerId) && isValidId(tableId);
+    }
+
+    match /restaurants/{ownerId}/orders/{orderId} {
+      allow get: if canAccessRestaurant(ownerId) && isValidId(orderId);
+      allow list: if canAccessRestaurant(ownerId);
+      allow create: if canAccessRestaurant(ownerId) &&
+        isValidId(orderId) &&
+        incoming().keys().hasAll(['ownerId', 'tableNumber', 'guestName', 'items', 'status', 'totalInr', 'billed', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'tableNumber', 'guestName', 'guestPhone', 'items', 'status', 'totalInr', 'billed', 'notes', 'createdAt', 'updatedAt']) &&
+        incoming().status == 'RECEIVED' &&
+        incoming().billed == false &&
+        isValidOrder(incoming(), request.auth.uid);
+      allow update: if canAccessRestaurant(ownerId) &&
+        isValidId(orderId) &&
+        isValidOrder(incoming(), existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().tableNumber == existing().tableNumber &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAllowedOrderTransition(existing().status, incoming().status) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (incoming().billed == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['billed', 'updatedAt']))
+        );
+      allow delete: if (isOwner(ownerId) || (isSharedGeetha(ownerId) && isOwner(existing().ownerId))) && isValidId(orderId);
+    }
+
+    match /restaurants/{ownerId}/bills/{billId} {
+      allow get: if canAccessRestaurant(ownerId) && isValidId(billId);
+      allow list: if canAccessRestaurant(ownerId);
+      allow create: if canAccessRestaurant(ownerId) &&
+        isValidId(billId) &&
+        incoming().keys().hasAll(['ownerId', 'tableNumber', 'orderIds', 'subtotalInr', 'taxInr', 'tipInr', 'grandTotalInr', 'paymentMethod', 'paymentStatus', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'tableNumber', 'orderIds', 'subtotalInr', 'taxInr', 'tipInr', 'grandTotalInr', 'paymentMethod', 'paymentStatus', 'upiUri', 'createdAt', 'updatedAt']) &&
+        isValidBill(incoming(), request.auth.uid);
+      allow update: if canAccessRestaurant(ownerId) &&
+        isValidId(billId) &&
+        existing().paymentStatus != 'PAID' &&
+        isValidBill(incoming(), existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().tableNumber == existing().tableNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['tipInr', 'grandTotalInr', 'paymentMethod', 'paymentStatus', 'upiUri', 'updatedAt']);
+      allow delete: if isOwner(ownerId) && isValidId(billId);
+    }
+
+    match /restaurants/{ownerId}/expenses/{expenseId} {
+      allow get: if canAccessRestaurant(ownerId) && isValidId(expenseId);
+      allow list: if canAccessRestaurant(ownerId);
+      allow create: if canAccessRestaurant(ownerId) &&
+        isValidId(expenseId) &&
+        incoming().keys().hasAll(['ownerId', 'title', 'category', 'amountInr', 'expenseDate', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'title', 'category', 'amountInr', 'expenseDate', 'notes', 'createdAt', 'updatedAt']) &&
+        isValidExpense(incoming(), request.auth.uid);
+      allow update: if canAccessRestaurant(ownerId) &&
+        isValidId(expenseId) &&
+        isValidExpense(incoming(), existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amountInr', 'expenseDate', 'notes', 'updatedAt']);
+      allow delete: if (isOwner(ownerId) || (isSharedGeetha(ownerId) && isOwner(existing().ownerId))) && isValidId(expenseId);
+    }
+
+    match /restaurants/{ownerId}/employees/{employeeId} {
+      allow get: if canAccessRestaurant(ownerId) && isValidId(employeeId);
+      allow list: if canAccessRestaurant(ownerId);
+      allow create: if canAccessRestaurant(ownerId) &&
+        isValidId(employeeId) &&
+        incoming().keys().hasAll(['ownerId', 'name', 'role', 'shift', 'shiftTiming', 'monthlySalaryInr', 'salaryPaid', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'name', 'role', 'shift', 'shiftTiming', 'monthlySalaryInr', 'phone', 'salaryPaid', 'lastPaidMonth', 'createdAt', 'updatedAt']) &&
+        isValidEmployee(incoming(), request.auth.uid);
+      allow update: if canAccessRestaurant(ownerId) &&
+        isValidId(employeeId) &&
+        isValidEmployee(incoming(), existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'shift', 'shiftTiming', 'monthlySalaryInr', 'phone', 'salaryPaid', 'lastPaidMonth', 'updatedAt']);
+      allow delete: if (isOwner(ownerId) || (isSharedGeetha(ownerId) && isOwner(existing().ownerId))) && isValidId(employeeId);
+    }
+
+    match /restaurants/{ownerId}/employeeLeaves/{leaveId} {
+      allow get: if canAccessRestaurant(ownerId) && isValidId(leaveId);
+      allow list: if canAccessRestaurant(ownerId);
+      allow create: if canAccessRestaurant(ownerId) &&
+        isValidId(leaveId) &&
+        incoming().keys().hasAll(['ownerId', 'employeeId', 'employeeName', 'leaveDate', 'reason', 'deductionInr', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'employeeId', 'employeeName', 'leaveDate', 'reason', 'deductionInr', 'createdAt', 'updatedAt']) &&
+        isValidEmployeeLeave(incoming(), request.auth.uid);
+      allow update: if canAccessRestaurant(ownerId) &&
+        isValidId(leaveId) &&
+        isValidEmployeeLeave(incoming(), existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['employeeName', 'leaveDate', 'reason', 'deductionInr', 'updatedAt']);
+      allow delete: if (isOwner(ownerId) || (isSharedGeetha(ownerId) && isOwner(existing().ownerId))) && isValidId(leaveId);
+    }
+
+    match /restaurants/{ownerId}/helpRequests/{requestId} {
+      allow get: if canAccessRestaurant(ownerId) && isValidId(requestId);
+      allow list: if canAccessRestaurant(ownerId);
+      allow create: if canAccessRestaurant(ownerId) &&
+        isValidId(requestId) &&
+        incoming().keys().hasAll(['ownerId', 'tableNumber', 'guestName', 'topic', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'tableNumber', 'guestName', 'topic', 'message', 'status', 'createdAt', 'updatedAt']) &&
+        incoming().status == 'PENDING' &&
+        isValidHelpRequest(incoming(), request.auth.uid);
+      allow update: if canAccessRestaurant(ownerId) &&
+        isValidId(requestId) &&
+        isValidHelpRequest(incoming(), existing().ownerId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().tableNumber == existing().tableNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if (isOwner(ownerId) || (isSharedGeetha(ownerId) && isOwner(existing().ownerId))) && isValidId(requestId);
+    }
+  }
+}

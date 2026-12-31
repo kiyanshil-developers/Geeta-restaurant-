@@ -1,0 +1,6 @@
+{
+  "name": "Geeta Restaurant",
+  "description": "Pure veg North & South Indian QR table ordering, live kitchen & host sync, UPI QR billing, and smart AI dining assistant for Geeta Restaurant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
