@@ -1,0 +1,9 @@
+{
+  "name": "geetha-restaurant-redis",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Geetha Restaurant QR ordering app with Netlify + Upstash Redis caching",
+  "dependencies": {
+    "@upstash/redis": "^1.34.3"
+  }
+}
